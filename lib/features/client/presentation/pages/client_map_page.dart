@@ -292,10 +292,14 @@ class ClientMapPageState extends State<ClientMapPage>
                   onTap: (_, __) => setState(() => _selected = null),
                 ),
                 children: [
+                  // Esri World Light Gray Canvas: sin API key y con el mismo
+                  // gris claro que daba CARTO, que empezo a exigir key y
+                  // devolvia tiles "API KEY REQUIRED". Ojo con la plantilla:
+                  // Esri usa {z}/{y}/{x}, con la y antes que la x, y no
+                  // admite {s} (subdominios) ni {r} (retina).
                   TileLayer(
                     urlTemplate:
-                        'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-                    subdomains: const ['a', 'b', 'c', 'd'],
+                        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
                     userAgentPackageName: 'com.rewardshub.mobile',
                   ),
                   MarkerLayer(
@@ -327,6 +331,16 @@ class ClientMapPageState extends State<ClientMapPage>
                           ),
                         );
                       }).whereType<Marker>(),
+                    ],
+                  ),
+                  // Esri exige atribucion visible para sus tiles.
+                  const RichAttributionWidget(
+                    alignment: AttributionAlignment.bottomRight,
+                    attributions: [
+                      // prependCopyright ya antepone el simbolo ©
+                      TextSourceAttribution(
+                        'Esri, HERE, Garmin, OpenStreetMap contributors',
+                      ),
                     ],
                   ),
                 ],
