@@ -85,14 +85,14 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _openBusinessWebSignup() async {
     await launchUrl(
-      Uri.parse('https://rewardshub.cloud/signup'),
+      Uri.parse('https://rewardshub.com.mx/signup'),
       mode: LaunchMode.externalApplication,
     );
   }
 
   Future<void> _openTerms() async {
     await launchUrl(
-      Uri.parse('https://rewardshub.cloud/terminos'),
+      Uri.parse('https://rewardshub.com.mx/terminos'),
       mode: LaunchMode.externalApplication,
     );
   }

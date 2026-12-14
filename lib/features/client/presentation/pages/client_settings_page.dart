@@ -395,7 +395,7 @@ class _ClientSettingsPageState extends State<ClientSettingsPage> {
               ),
               child: ListTile(
                 onTap: () => launchUrl(
-                  Uri.parse('https://rewardshub.cloud/privacidad'),
+                  Uri.parse('https://rewardshub.com.mx/privacidad'),
                   mode: LaunchMode.externalApplication,
                 ),
                 leading: const Icon(Icons.privacy_tip_outlined,

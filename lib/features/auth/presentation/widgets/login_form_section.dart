@@ -86,7 +86,7 @@ class LoginFormSection extends StatelessWidget {
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(
-                  'Esta app es exclusiva para clientes. Los negocios se administran desde rewardshub.cloud',
+                  'Esta app es exclusiva para clientes. Los negocios se administran desde rewardshub.com.mx',
                   style: TextStyle(
                     fontSize: 11,
                     color: AppColors.primary,
