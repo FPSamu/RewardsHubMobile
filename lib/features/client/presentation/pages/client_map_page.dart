@@ -153,23 +153,28 @@ class ClientMapPageState extends State<ClientMapPage>
       final rawList = (nearbyData['businesses'] as List? ?? [])
           .cast<Map<String, dynamic>>();
 
-      // Deduplicate by id, keep closest
-      final deduped = <String, Map<String, dynamic>>{};
+      // El backend devuelve una entrada por sucursal: todas comparten el `id`
+      // del negocio y se distinguen por `branchId`. Deduplicar por `id`
+      // escondia todas las sucursales menos la mas cercana, asi que la
+      // identidad de cada fila es el branchId.
+      final branches = <Map<String, dynamic>>[];
+      final seenBranches = <String>{};
       for (final b in rawList) {
         final id = b['id'] as String? ?? b['_id'] as String? ?? '';
-        final dist = (b['distance'] as num?)?.toDouble() ?? 9999.0;
-        final prev = deduped[id];
-        if (prev == null ||
-            dist < ((prev['distance'] as num?)?.toDouble() ?? 9999.0)) {
-          deduped[id] = {...b, 'id': id};
-        }
+        final branchId = b['branchId'] as String? ??
+            (b['location'] as Map<String, dynamic>?)?['_id'] as String? ??
+            id;
+        if (!seenBranches.add(branchId)) continue;
+        branches.add({...b, 'id': id, 'branchId': branchId});
       }
-      final unique = deduped.values.toList();
+
+      // Los puntos y las recompensas son del negocio, no de la sucursal: una
+      // sola peticion por negocio aunque tenga varias sucursales cerca.
+      final businessIds = branches.map((b) => b['id'] as String).toSet();
 
       // Fetch redeemable rewards only for businesses the user has visited
       final rMap = <String, List<dynamic>>{};
-      await Future.wait(unique.map((b) async {
-        final id = b['id'] as String;
+      await Future.wait(businessIds.map((id) async {
         final userPts = ptsMap[id];
         if (userPts == null) {
           rMap[id] = [];
@@ -191,8 +196,16 @@ class ClientMapPageState extends State<ClientMapPage>
         }
       }));
 
+      // Un negocio con varias sucursales cerca aparece repetido, asi que esas
+      // filas llevan ademas el nombre de su sucursal para distinguirlas.
+      final branchCount = <String, int>{};
+      for (final b in branches) {
+        final id = b['id'] as String;
+        branchCount[id] = (branchCount[id] ?? 0) + 1;
+      }
+
       // Enrich businesses
-      final enriched = unique.map((b) {
+      final enriched = branches.map((b) {
         final id = b['id'] as String;
         final userPts = ptsMap[id];
         final hasVisited =
@@ -201,6 +214,10 @@ class ClientMapPageState extends State<ClientMapPage>
         return {
           ...b,
           'name': b['username'] ?? b['name'] ?? 'Negocio',
+          'branchLabel': (branchCount[id] ?? 0) > 1
+              ? (b['branchName'] ??
+                  (b['location'] as Map<String, dynamic>?)?['name'])
+              : null,
           'logoUrl': b['logoUrl'] as String?,
           'distanceRaw': dist ?? 9999.0,
           'distanceLabel': dist != null
@@ -248,11 +265,18 @@ class ClientMapPageState extends State<ClientMapPage>
     }
   }
 
+  /// Negocios distintos entre las sucursales que cumplen `test`.
+  int _countBusinesses(bool Function(Map<String, dynamic>) test) =>
+      _businesses.where(test).map((b) => b['id'] as String? ?? '').toSet().length;
+
+  // `all` cuenta sucursales, que es lo que se ve en el mapa y en la lista. Los
+  // demas cuentan negocios distintos: las recompensas y los puntos son del
+  // negocio, asi que contarlos por sucursal inflaria los numeros.
   Map<String, int> get _counts => {
         'all': _businesses.length,
-        'rewards': _businesses.where((b) => b['hasRewards'] == true).length,
-        'visited': _businesses.where((b) => b['status'] == 'visited').length,
-        'not_visited': _businesses.where((b) => b['status'] != 'visited').length,
+        'rewards': _countBusinesses((b) => b['hasRewards'] == true),
+        'visited': _countBusinesses((b) => b['status'] == 'visited'),
+        'not_visited': _countBusinesses((b) => b['status'] != 'visited'),
       };
 
   Color _pinColor(Map<String, dynamic> b) {
@@ -842,6 +866,8 @@ class _BusinessBottomCard extends StatelessWidget {
     final name = biz['name'] as String? ?? 'Negocio';
     final logoUrl = biz['logoUrl'] as String?;
     final distance = biz['distanceLabel'] as String? ?? '— km';
+    // Solo viene cuando el negocio tiene mas de una sucursal cerca.
+    final branchLabel = biz['branchLabel'] as String?;
     final userPts = userPointsMap[id];
     final rewards = rewardsMap[id] ?? [];
     final isVisited = biz['status'] == 'visited';
@@ -890,7 +916,9 @@ class _BusinessBottomCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        '$distance de distancia',
+                        branchLabel != null
+                            ? '$branchLabel · $distance de distancia'
+                            : '$distance de distancia',
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
@@ -1279,6 +1307,8 @@ class _BusinessRow extends StatelessWidget {
     final name = biz['name'] as String? ?? 'Negocio';
     final logoUrl = biz['logoUrl'] as String?;
     final distance = biz['distanceLabel'] as String? ?? '';
+    // Solo viene cuando el negocio tiene mas de una sucursal cerca.
+    final branchLabel = biz['branchLabel'] as String?;
     final userPts = userPointsMap[id];
     final rewards = rewardsMap[id] ?? [];
 
@@ -1305,7 +1335,7 @@ class _BusinessRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    distance,
+                    branchLabel != null ? '$branchLabel · $distance' : distance,
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppColors.textMuted,
