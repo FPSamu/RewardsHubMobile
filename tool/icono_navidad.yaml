@@ -1,0 +1,8 @@
+# Ícono temporal de Navidad, solo iOS.
+#   poner:  dart run flutter_launcher_icons -f tool/icono_navidad.yaml
+#   quitar: dart run flutter_launcher_icons   (usa logo.png, ver pubspec.yaml)
+flutter_launcher_icons:
+  android: false
+  ios: true
+  image_path: "tool/logo_navidad.png"
+  remove_alpha_ios: true
