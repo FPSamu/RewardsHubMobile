@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../../data/client_service.dart';
+import '../../data/home_card.dart';
+import '../widgets/home_card_view.dart';
 import '../widgets/shared/business_avatar.dart';
 import '../widgets/shared/business_rewards_sheet.dart';
 
@@ -24,6 +27,7 @@ class ClientHomePageState extends State<ClientHomePage> {
   List<Map<String, dynamic>> _closeRewards = [];
   List<Map<String, dynamic>> _memberships = [];
   List<dynamic> _recentActivity = [];
+  HomeCard? _card;
   bool _loading = true;
   String? _error;
 
@@ -35,7 +39,14 @@ class ClientHomePageState extends State<ClientHomePage> {
 
   Future<void> refresh() => _load();
 
+  /// On its own, so a slow or failed answer never delays the points.
+  Future<void> _loadCard() async {
+    final card = await HomeCard.fetch(fallback: _card);
+    if (mounted) setState(() => _card = card);
+  }
+
   Future<void> _load() async {
+    unawaited(_loadCard());
     setState(() {
       _loading = true;
       _error = null;
@@ -188,6 +199,13 @@ class ClientHomePageState extends State<ClientHomePage> {
           // QR
           _QRSection(userId: userId),
           const SizedBox(height: 16),
+
+          // Announcement from the admin panel, below the QR so it never gets
+          // in the way at the register
+          if (_card != null && _card!.isVisibleAt(DateTime.now())) ...[
+            HomeCardView(card: _card!),
+            const SizedBox(height: 16),
+          ],
 
           // Close rewards (shown only when no rewards are fully available)
           if (_availableRewards.isEmpty && _closeRewards.isNotEmpty) ...[
