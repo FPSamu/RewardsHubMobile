@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/constants/app_colors.dart';
+import 'core/flags/feature_flags.dart';
 import 'core/network/api_client.dart';
 import 'core/notification_service.dart';
 import 'core/storage/secure_storage.dart';
@@ -24,6 +27,8 @@ void main() async {
   FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
 
   ApiClient.init();
+  // Only what is saved on the device; the network refresh runs later.
+  await FeatureFlags.load();
   await NotificationService.init();
 
   runApp(const RewardsHubApp());
@@ -89,8 +94,14 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     _checkForUpdate();
-    if (_home is! ClientShell) return;
-    ApiClient.ensureValidSession();
+    if (_home is! ClientShell) {
+      unawaited(FeatureFlags.refresh());
+      return;
+    }
+    // After the renewal, so the request carries a valid token.
+    ApiClient.ensureValidSession().then((status) {
+      if (status == SessionStatus.valid) FeatureFlags.refresh();
+    });
   }
 
   /// Returns true when the build is blocked and the caller must stop routing.
@@ -120,6 +131,7 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
 
     final authenticated = await SecureStorage.isAuthenticated();
     if (!authenticated) {
+      unawaited(FeatureFlags.refresh());
       _go(_authPage());
       return;
     }
@@ -127,6 +139,7 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
     final role = await SecureStorage.getRole();
     if (role != 'client') {
       await SecureStorage.clear();
+      await FeatureFlags.clear();
       _go(_authPage());
       return;
     }
@@ -138,6 +151,7 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
     if (_sessionEnded) return;
 
     NotificationService.syncToken();
+    unawaited(FeatureFlags.refresh());
     _go(ClientShell(onLogout: _onLogout));
   }
 
@@ -146,9 +160,11 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
       case 'client':
         _sessionEnded = false;
         NotificationService.syncToken();
+        unawaited(FeatureFlags.refresh());
         _go(ClientShell(onLogout: _onLogout));
       default:
         SecureStorage.clear();
+        FeatureFlags.clear();
         _go(_authPage());
     }
   }
@@ -160,6 +176,7 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
   void _onSessionExpired() {
     if (_sessionEnded) return;
     _sessionEnded = true;
+    FeatureFlags.clear();
     _go(_authPage(
       notice: 'Tu sesión expiró. Vuelve a iniciar sesión para continuar.',
     ));
@@ -170,6 +187,7 @@ class _AppRouterState extends State<_AppRouter> with WidgetsBindingObserver {
 
   void _onLogout() {
     _sessionEnded = false;
+    FeatureFlags.clear();
     _go(_authPage());
   }
 
